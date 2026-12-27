@@ -30,7 +30,7 @@ class Gfx {
     this.vao0 = g.createVertexArray(); this.scale = 1; this.prog = {}; this.tex = {}; this.prev = null; this.time = 0;
     this.ubo = g.createBuffer(); this.ud = new Float32Array(144); g.bindBuffer(g.UNIFORM_BUFFER, this.ubo); g.bufferData(g.UNIFORM_BUFFER, this.ud.byteLength, g.DYNAMIC_DRAW); g.bindBufferBase(g.UNIFORM_BUFFER, 0, this.ubo);
     // particles
-    this.pn = 2600; this.pd = new Float32Array(this.pn * 12).fill(-99); this.pi = 0; this.pb = g.createBuffer(); this.pvao = g.createVertexArray(); g.bindVertexArray(this.pvao); g.bindBuffer(g.ARRAY_BUFFER, this.pb); g.bufferData(g.ARRAY_BUFFER, this.pd.byteLength, g.DYNAMIC_DRAW);
+    this.pn = 5200; this.pd = new Float32Array(this.pn * 12).fill(-99); this.pi = 0; this.pb = g.createBuffer(); this.pvao = g.createVertexArray(); g.bindVertexArray(this.pvao); g.bindBuffer(g.ARRAY_BUFFER, this.pb); g.bufferData(g.ARRAY_BUFFER, this.pd.byteLength, g.DYNAMIC_DRAW);
     for (let i = 0; i < 3; i++) { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, 4, g.FLOAT, false, 48, i * 16); g.vertexAttribDivisor(i, 1); }
     this.dirty0 = 1e9; this.dirty1 = -1;
   }
@@ -149,7 +149,7 @@ class Gfx {
     for (const c of cars) {
       const d = Math.hypot(c.m[12] - cam.e[0], c.m[14] - cam.e[2]), D = this.car[c.player || d < 14 ? 0 : 1], L = D.g; if (d > 900) continue;
       if (dep && d > 60) continue;
-      if (!dep) { g.uniform3fv(u.pA, c.col[0]); g.uniform3fv(u.pB, c.col[1]); g.uniform3fv(u.pC, c.col[2]); g.uniform3fv(u.pT, c.tyre || [.9, .76, .1]); g.uniform4f(u.st, c.rainLight, c.heat, c.tread ? 1 : 0, 1); this.bind('tSide', this.liv[c.liv][0]); this.bind('tTop', this.liv[c.liv][1]); }
+      if (!dep) { g.uniform3fv(u.pA, c.col[0]); g.uniform3fv(u.pB, c.col[1]); g.uniform3fv(u.pC, c.col[2]); g.uniform3fv(u.pT, c.tyre || [.9, .76, .1]); g.uniform4f(u.st, c.rainLight, c.heat, c.tread ? 1 : 0, 1); g.uniform1f(u.spin, Math.min(.5, (c.v || 0) / CAR.r / TAU / 60 * 1.2)); this.bind('tSide', this.liv[c.liv][0]); this.bind('tTop', this.liv[c.liv][1]); }
       g.uniformMatrix4fv(u.M, false, c.m); g.bindVertexArray(L[0].a); g.drawElements(g.TRIANGLES, L[0].n, g.UNSIGNED_INT, 0);
       if (d < 160) for (const p of D.p) { const a = p.k === 'flap' ? [c.drs || 0, 0, 0] : p.k === 'head' ? [c.nod || 0, -c.steer * .5, c.tilt || 0] : [0, 0, -c.steer * 5.5]; g.uniformMatrix4fv(u.M, false, M4.mul(c.m, M4.part(p.o, a))); g.bindVertexArray(p.a); g.drawElements(g.TRIANGLES, p.n, g.UNSIGNED_INT, 0); }
       for (let k = 0; k < 4; k++) { g.uniformMatrix4fv(u.M, false, c.w[k]); g.bindVertexArray(L[k < 2 ? 1 : 2].a); g.drawElements(g.TRIANGLES, L[k < 2 ? 1 : 2].n, g.UNSIGNED_INT, 0); }

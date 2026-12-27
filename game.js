@@ -98,9 +98,13 @@ function wheels(dt) {
   for (const c of cars) {
     const d = Math.hypot(c.x - C0[0], c.z - C0[2]); if (d > 260 || !c.f) continue; const v = c.v, k = clamp((v - 9) / 55, 0, 1) * wet * lim * (d > 90 ? .4 : 1), wx = c.f[0] * v, wz = c.f[2] * v;
     for (let w = 0; w < 4; w++) { const m = c.w[w], px = m[12] - c.f[0] * .3, pz = m[14] - c.f[2] * .3, rear = w > 1;
-      if (wet > .15 && Math.random() < k * n * (rear ? .95 : .4)) { const up = 1.5 + v * .06 * Math.random(), o = (Math.random() - .5) * 2.6 * (w % 2 ? 1 : 1); gfx.emit(px, c.y + .12, pz, wx * (.50 + Math.random() * .22) + c.l[0] * o, up, wz * (.50 + Math.random() * .22) + c.l[2] * o, .7 + Math.random() * .8, 0, .34 + Math.random() * .42, .34 * (.4 + .6 * k)); }
+      // standing water: a wall of mist thrown up behind each tyre, with streaking drops inside it
+      if (wet > .15) { const q = k * n * (rear ? 1.7 : .55); for (let e = Math.floor(q + Math.random()); e-- > 0;) { const o = (Math.random() - .5) * 3.2 + (w % 2 ? -.7 : .7), dr = .34 + Math.random() * .30; gfx.emit(px + c.l[0] * (Math.random() - .5) * .3, c.y + .10 + Math.random() * .25, pz + c.l[2] * (Math.random() - .5) * .3, wx * dr + c.l[0] * o, 1.6 + v * (rear ? .115 : .05) * Math.random(), wz * dr + c.l[2] * o, 1 + Math.random() * 1.1, 0, .32 + Math.random() * .5, .40 * (.35 + .65 * k)); }
+        if (d < 45) for (let e = Math.floor(q * 1.6 + Math.random()); e-- > 0;) { const o = (Math.random() - .5) * 5, dr = .45 + Math.random() * .4; gfx.emit(px, c.y + .08 + Math.random() * .3, pz, wx * dr + c.l[0] * o, 1.2 + v * .10 * Math.random(), wz * dr + c.l[2] * o, .35 + Math.random() * .5, 3, .006 + Math.random() * .006, .8); } }
       if (c.player && P.off && v > 6 && Math.random() < .5 * n) gfx.emit(px, c.y + .1, pz, wx * .3 + Math.random() * 2 - 1, 1.5 + Math.random() * 2.5, wz * .3 + Math.random() * 2 - 1, 1.1, wet > .5 ? 0 : 1, .35, .5);
       if (c.player && wet < .5 && rear && v > 3 && (P.ws > .5 || P.slip > .17) && Math.random() < .6 * n) gfx.emit(px, c.y + .1, pz, wx * .25, .7, wz * .25, 1.0, 0, .3, .30); }
+    // the diffuser lifts a tall plume off the road between the rear wheels
+    if (wet > .15 && Math.random() < k * n * 1.1) gfx.emit(c.x - c.f[0] * 2.4 + c.l[0] * (Math.random() - .5) * .8, c.y + .3, c.z - c.f[2] * 2.4 + c.l[2] * (Math.random() - .5) * .8, wx * .42, 3 + v * .10 * Math.random(), wz * .42, 1.6 + Math.random(), 0, .6 + Math.random() * .4, .30 * k);
     if (wet < .4 && v > 74 && Math.random() < .10 * n) for (let i = 0; i < 5; i++) gfx.emit(c.x - c.f[0] * 1.7 + (Math.random() - .5) * .5, c.y + .06, c.z - c.f[2] * 1.7 + (Math.random() - .5) * .5, wx * .72 + (Math.random() - .5) * 5, 1 + Math.random() * 3.2, wz * .72 + (Math.random() - .5) * 5, .35 + Math.random() * .4, 2, .009, 1);
   }
 }

@@ -159,7 +159,7 @@ function buildCar(q = 1) {
     for (const x of [.14, .27, .40]) M.grid(n(10), 1, (u, v) => { const z = mix(-2.24, -1.5, u); return [s * (x + .05 * (1 - u)), v ? .055 + rise(z) : .045 + .1 * (1 - u) * .3, z]; }, C);
     M.grid(n(10), n(4), (u, v) => { const z = mix(-2.24, -1.55, u); return [s * (.47 + .03 * v), mix(.05, .07 + rise(z), v), z]; }, C);
     for (let k = 0; k < 4; k++) M.grid(n(10), 3, (u, v) => { const z = mix(.35 - k * .03, 1.05 - k * .05, u); return [s * (.34 + k * .115 + .05 * u * u * (3 - k)), mix(.06, .10 + .12 * Math.sin(u * 2.6), v), z]; }, C);
-    M.wing(n(22), 5, t => ({ x: s * (.77 + .02 * Math.sin(t * 3.1)), y: mix(.115, .10, t), z: mix(-.75, .30, t) + .02, c: .08, a: .3, th: .1 }), C);
+    M.tube([[s * .755, .118, -.95], [s * .795, .108, -.35], [s * .79, .104, .15], [s * .74, .110, .48]], .034, .005, 8, C);
   });
 
   // Front wing: four elements, spooned at the centre, washed out toward the tips
@@ -243,8 +243,8 @@ function buildWheel(w, q = 1) {
   for (let k = 0; k <= 8; k++) { const x = mix(-1, 1, k / 8); T.push([R - .009 * x * x, x * (h - .035)]); }
   M.lathe(T, seg, MAT.TYRE, { uv: (u, v) => [v * 10, u] });
   for (const s of [1, -1]) {
-    const S = []; for (let k = 0; k <= 9; k++) { const a = k / 9 * Math.PI / 2; S.push([mix(.248, R - .044, k / 9) + 0, s * (h - .004 - .008 * Math.cos(a) * 0 - .010 * (1 - Math.sin(k / 9 * Math.PI)))]); }
-    for (let k = 0; k <= 5; k++) { const a = k / 5 * Math.PI / 2; S.push([R - .044 + Math.sin(a) * .035, s * (h - .035 + Math.cos(a) * .021)]); }
+    const S = []; for (let k = 0; k <= 9; k++) { const a = k / 9 * Math.PI / 2; S.push([mix(.248, R - .044, k / 9) + 0, s * (h - .004 - .016 * Math.pow(Math.abs(k / 4.5 - 1), 2.2))]); }
+    for (let k = 0; k <= 5; k++) { const a = k / 5 * Math.PI / 2; S.push([R - .044 + Math.sin(a) * .035, s * (h - .038 + Math.cos(a) * .018)]); }
     M.lathe(S, seg, MAT.WALL, { uv: (u, v) => [s > 0 ? v : 1 - v, u] });
     M.lathe([[.248, s * (h - .014)], [.243, s * (h - .006)], [.236, s * (h - .012)], [.230, s * (h - .05)], [.226, s * .02]], seg, MAT.RIM);
   }
