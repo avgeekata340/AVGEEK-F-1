@@ -163,6 +163,7 @@ function buildCar(q = 1) {
   });
 
   // Front wing: four elements, spooned at the centre, washed out toward the tips
+  part('fwing', 0, .16, 2.62);
   const fw = [[.085, 2.92, .27, .10], [.112, 2.72, .20, .34], [.152, 2.58, .17, .52], [.198, 2.47, .13, .68]];
   fw.forEach(([y, z, c, a], k) => {
     const el = (x0, x1, ns) => M.wing(ns, n(8), t => { const x = mix(x0, x1, t), A = Math.abs(x), out = smooth(.25, .95, A);
@@ -174,6 +175,7 @@ function buildCar(q = 1) {
     M.wing(n(10), 5, t => ({ x: s * mix(.97, 1.0, t), y: .16 + .02 * t, z: 2.62, c: .28, a: .22, th: .08 }), C);
     M.wing(n(10), 5, t => ({ x: s * .055, y: mix(.10, .235, t), z: 2.86 - .02 * t, c: .22, a: 0, th: .09, cam: 0 }), P, 1); // nose pylons
   });
+  main();
 
   // Rear wing: main plane + flap rolling into the endplates, two beam elements, swan necks
   const rw = (y, z, c, a, mat, col) => M.wing(n(40), n(9), t => { const x = mix(-1, 1, t), A = Math.abs(x), k = Math.pow(A, 9); return { x: x * .485, y: y - .10 * k + .028 * (1 - x * x) * -1, z: z, c: c * (1 - .15 * k), a: a * (1 - .4 * k), th: .12 }; }, mat, 0, col);

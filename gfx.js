@@ -106,7 +106,8 @@ class Gfx {
     yield 'Pist döşeniyor';
     this.ribbon = this.mesh(world.ribbon); this.terrain = this.mesh(world.terrain); this.props = this.mesh(world.props); yield 0;
     // each level of detail: body, front wheel, rear wheel, then the parts that move on a pivot
-    this.car = cars.map(([b, f, r]) => ({ g: [b, f, r].map(m => this.mesh(m)), p: ['flap', 'head', 'wheel'].map(k => ({ ...this.mesh(b.parts[k]), k, o: b.parts[k].pivot })) }));
+    this.car = cars.map(([b, f, r]) => ({ g: [b, f, r].map(m => this.mesh(m)), p: ['flap', 'head', 'wheel', 'fwing'].map(k => ({ ...this.mesh(b.parts[k]), k, o: b.parts[k].pivot })) }));
+    { const S = new Mesh(); S.grid(4, 3, (u, v) => [(u - .5) * .42 * (1 - v * .5), .03 * Math.sin(u * 5 + v * 3), (v - .5) * .30 + u * .06], MAT.CARBON); S.grid(2, 2, (u, v) => [(u - .5) * .2, .02 + .02 * u * v, (v - .5) * .16], MAT.PAINT); this.shard = this.mesh(S); }
     { const F = new Mesh(); F.quad([-40, 0, 40], [40, 0, 40], [40, 0, -40], [-40, 0, -40], 0); this.floor = this.mesh(F); const t = this.hdrTex(512, 512, { mips: 1 }), f = this.fbo([t]); this.to(f); this.use('studio'); this.full(); this.mips(t); this.studio = t; this.liv = makeLiveries().map(l => l.map(c => this.canvasTex(c))); }
     const S = q.sh; this.sm = [0, 1].map(() => { const t = this.texture(S, S, g.DEPTH_COMPONENT24, 0, 0, { cmp: 1 }); return { t, f: this.fbo([], t), m: null }; }); this.tex.sh0 = this.sm[0].t; this.tex.sh1 = this.sm[1].t;
     this.dome = [0, 1, 2].map(() => { const t = this.hdrTex(q.dome, q.dome, { mips: 1 }); return { t, f: this.fbo([t]) }; }); this.dk = 0; this.db = 1; this.tex.domeA = this.dome[0].t; this.tex.domeB = this.dome[1].t; this.domeLod = Math.log2(q.dome);
@@ -134,7 +135,7 @@ class Gfx {
   emit(x, y, z, vx, vy, vz, life, kind, size, alpha) { const i = this.pi, d = this.pd, o = i * 12; d[o] = x; d[o + 1] = y; d[o + 2] = z; d[o + 3] = this.time; d[o + 4] = vx; d[o + 5] = vy; d[o + 6] = vz; d[o + 7] = life; d[o + 8] = kind; d[o + 9] = size; d[o + 10] = Math.random(); d[o + 11] = alpha; this.dirty0 = Math.min(this.dirty0, i); this.dirty1 = Math.max(this.dirty1, i); this.pi = (i + 1) % this.pn; }
 
   gather(cam) {
-    const T = this.tb, near = this.q.near; T.forEach(t => t.n = 0); const P = this.fr, lim = cam.far;
+    const T = this.tb, near = this.q.near / Math.max(.4, cam.zoom || 1); T.forEach(t => t.n = 0); const P = this.fr, lim = cam.far;
     for (const c of this.cells) {
       const dx = c.x - cam.e[0], dz = c.z - cam.e[2], d = Math.hypot(dx, dz);
       if (d - c.r > lim) continue; let vis = 1; for (const p of P) if (p[0] * c.x + p[1] * (c.y + 6) + p[2] * c.z + p[3] < -c.r - 8) { vis = 0; break; } if (!vis) continue;
@@ -147,11 +148,12 @@ class Gfx {
   drawCars(cars, u, dep, cam) {
     const g = this.g;
     for (const c of cars) {
-      const d = Math.hypot(c.m[12] - cam.e[0], c.m[14] - cam.e[2]), D = this.car[c.player || d < 14 ? 0 : 1], L = D.g; if (d > 900) continue;
+      const d = Math.hypot(c.m[12] - cam.e[0], c.m[14] - cam.e[2]) * (cam.zoom || 1), D = this.car[c.player || d < 14 ? 0 : 1], L = D.g; if (d > 900) continue;
       if (dep && d > 60) continue;
       if (!dep) { g.uniform3fv(u.pA, c.col[0]); g.uniform3fv(u.pB, c.col[1]); g.uniform3fv(u.pC, c.col[2]); g.uniform3fv(u.pT, c.tyre || [.9, .76, .1]); g.uniform4f(u.st, c.rainLight, c.heat, c.tread ? 1 : 0, 1); g.uniform1f(u.spin, Math.min(.5, (c.v || 0) / CAR.r / TAU / 60 * 1.2)); this.bind('tSide', this.liv[c.liv][0]); this.bind('tTop', this.liv[c.liv][1]); }
       g.uniformMatrix4fv(u.M, false, c.m); g.bindVertexArray(L[0].a); g.drawElements(g.TRIANGLES, L[0].n, g.UNSIGNED_INT, 0);
-      if (d < 160) for (const p of D.p) { const a = p.k === 'flap' ? [c.drs || 0, 0, 0] : p.k === 'head' ? [c.nod || 0, -c.steer * .5, c.tilt || 0] : [0, 0, -c.steer * 5.5]; g.uniformMatrix4fv(u.M, false, M4.mul(c.m, M4.part(p.o, a))); g.bindVertexArray(p.a); g.drawElements(g.TRIANGLES, p.n, g.UNSIGNED_INT, 0); }
+      if (d < 160) for (const p of D.p) { const a = p.k === 'flap' ? [c.drs || 0, 0, 0] : p.k === 'head' ? [c.nod || 0, -c.steer * .5, c.tilt || 0] : p.k === 'fwing' ? [0, 0, 0] : [0, 0, -c.steer * 5.5]; g.uniformMatrix4fv(u.M, false, c.off && c.off[p.k] || M4.mul(c.m, M4.part(p.o, a))); g.bindVertexArray(p.a); g.drawElements(g.TRIANGLES, p.n, g.UNSIGNED_INT, 0); }
+      if (c.deb) for (const m of c.deb) { g.uniformMatrix4fv(u.M, false, m); g.bindVertexArray(this.shard.a); g.drawElements(g.TRIANGLES, this.shard.n, g.UNSIGNED_INT, 0); }
       for (let k = 0; k < 4; k++) { g.uniformMatrix4fv(u.M, false, c.w[k]); g.bindVertexArray(L[k < 2 ? 1 : 2].a); g.drawElements(g.TRIANGLES, L[k < 2 ? 1 : 2].n, g.UNSIGNED_INT, 0); }
     }
   }
@@ -165,10 +167,10 @@ class Gfx {
     const ST = scene.studio; if (ST) { this.tex.domeA = this.tex.domeB = this.studio; } else if (this.dA !== undefined) { this.tex.domeA = this.dome[this.dA].t; this.tex.domeB = this.dome[this.db].t; } if (!scene.freezeSky && !ST) this.stepDome(env); this.fade = Math.min(1, (this.fade ?? 1) + dt * 1.2);
     const A = this.W / this.H, V = M4.look(cam.e, [-cam.d[0], -cam.d[1], -cam.d[2]], cam.up || [0, 1, 0]), VP = M4.mul(M4.persp(cam.fov, A, cam.near, cam.far + 2600), V), iVP = M4.inv(VP);
     this.fr = [0, 1, 2, 3].map(k => { const s = k & 1 ? -1 : 1, r = k >> 1, p = [0, 1, 2, 3].map(j => VP[j * 4 + 3] + s * VP[j * 4 + r]), l = Math.hypot(p[0], p[1], p[2]); return p.map(x => x / l); });
-    const f0 = scene.focus, fw = [cam.d[0], 0, cam.d[2]], sd = env.sun; this.sm[0].m = this.shadowMat(0, [f0[0] + fw[0] * 5, f0[1], f0[2] + fw[2] * 5], 13, sd);
-    this.shUpd = !this.sm[1].m || this.fc % 4 === 0 || scene.still; if (this.shUpd) { this.sm[1].c = [cam.e[0] + fw[0] * 110, f0[1], cam.e[2] + fw[2] * 110]; this.sm[1].m = this.shadowMat(1, this.sm[1].c, 170, sd); }
+    const f0 = scene.focus, k0 = cam.spot ? 0 : 1, fw = [cam.d[0] * k0, 0, cam.d[2] * k0], sd = env.sun; this.sm[0].m = this.shadowMat(0, [f0[0] + fw[0] * 5, f0[1], f0[2] + fw[2] * 5], 13, sd);
+    this.shUpd = !this.sm[1].m || this.fc % 4 === 0 || scene.still; if (this.shUpd) { this.sm[1].c = cam.spot ? f0 : [cam.e[0] + fw[0] * 110, f0[1], cam.e[2] + fw[2] * 110]; this.sm[1].m = this.shadowMat(1, this.sm[1].c, 170, sd); }
     const U = this.ud, si = env.sunC; U.set(VP, 0); U.set(iVP, 16); U.set(this.prev || VP, 32); U.set(this.sm[0].m, 48); U.set(this.sm[1].m, 64);
-    U.set([...cam.e, this.time % 4000, ...sd, env.wet, ...si, env.rain, this.fade, ST ? 9 : this.domeLod, this.W, this.H, cam.near, cam.far + 2600, env.cloudSh, Math.min(10, cars.length), ...env.amb, 0], 80); cars.slice(0, 10).forEach((c, i) => U.set([c.m[12], c.m[14], c.m[8], c.m[10]], 104 + i * 4));
+    U.set([...cam.e, this.time % 4000, ...sd, env.wet, ...si, env.rain, this.fade, ST ? 9 : this.domeLod, this.W, this.H, cam.near, cam.far + 2600, env.cloudSh, Math.min(10, cars.length), ...env.amb, cam.zoom || 1], 80); cars.slice(0, 10).forEach((c, i) => U.set([c.m[12], c.m[14], c.m[8], c.m[10]], 104 + i * 4));
     this.prev = VP; g.bindBuffer(g.UNIFORM_BUFFER, this.ubo); g.bufferSubData(g.UNIFORM_BUFFER, 0, U);
     if (!ST) this.gather(cam); g.enable(g.DEPTH_TEST); g.depthMask(true); g.disable(g.BLEND); g.disable(g.CULL_FACE);
     // shadow cascades

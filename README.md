@@ -12,7 +12,8 @@ Tarayıcıda oynanan 3 boyutlu yarış oyunu. Kurulum gerekmez, `index.html` aç
 | Shift | Boost |
 | E | DRS |
 | X / Z | Vites yükselt / düşür (manuel viteste) |
-| C, Y, R, Esc | Kamera, yağmur, piste dön, duraklat |
+| C, B, Y, R, Esc | Kamera seç, geriye sar, yağmur, piste dön, duraklat |
+| + / − veya fare tekerleği | Spotter kamerasında zoom |
 
 Tüm tuşlar oyun içindeki **TUŞLAR** sayfasından değişir. Oyun kolu ve dokunmatik ekran da çalışır.
 
@@ -23,6 +24,7 @@ Tüm tuşlar oyun içindeki **TUŞLAR** sayfasından değişir. Oyun kolu ve dok
 - `shaders.js`: PBR, hacimli bulut, gölge, GI, SSR, bloom
 - `gfx.js`: WebGL2 çizim motoru ve araç desenleri
 - `game.js`: fizik, rakipler, kamera, ses
+- `crash.js`: kaza fiziği
 - `ui.js`: garaj, ayarlar, dokunmatik tuşlar
 
 ## Bilgisayarda çalıştırma

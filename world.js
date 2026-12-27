@@ -151,7 +151,7 @@ function buildWorld(T, opt) {
     const i = s / T.ds | 0, sd = (bn >> 1) % 2 ? 1 : -1, B = sd > 0 ? T.bl : T.br; if (T.grav[i] > .5 && (T.k[i] > 0) !== (sd > 0)) { bn++; continue; }
     const L0 = 9, a = T.pos(s, sd * (B[i] - .06)), b = T.pos(s + L0, sd * (B[W(i + 2)] - .06)), row = bn % 8; bn++; P.T = null;
     const A = [a.x, a.y + .05, a.z], C = [b.x, b.y + .05, b.z], up = p => [p[0], p[1] + 1.0, p[2]], v0 = row / 8, v1 = (row + 1) / 8;
-    sd > 0 ? P.quad(A, C, up(C), up(A), MAT.ATLAS, [1, 1, 1], [1, v1, 0, v0]) : P.quad(A, C, up(C), up(A), MAT.ATLAS, [1, 1, 1], [0, v1, 1, v0]);
+    sd > 0 ? P.quad(A, C, up(C), up(A), MAT.ATLAS, [1, 1, 1], [0, v1, 1, v0]) : P.quad(A, C, up(C), up(A), MAT.ATLAS, [1, 1, 1], [1, v1, 0, v0]);
   }
   // Grandstands with a cantilevered roof; seats feed the crowd
   const crowd = [], seats = [[.10, .28, .55], [.75, .75, .78], [.65, .10, .10]];
