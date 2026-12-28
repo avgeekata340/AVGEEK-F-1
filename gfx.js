@@ -19,14 +19,15 @@ const M4 = {
 };
 
 class Gfx {
-  constructor(cv, tier) {
+  constructor(cv, tier, safe = 0) {
     const g = this.g = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
     if (!g) throw new Error('webgl2');
     this.cv = cv; this.hdr = !!(g.getExtension('EXT_color_buffer_float') || g.getExtension('EXT_color_buffer_half_float')); g.getExtension('OES_texture_float_linear');
     this.aniso = g.getExtension('EXT_texture_filter_anisotropic');
+    this.safe = safe; if (safe > 0) this.hdr = false; // 1: 8-bit targets, 2: also no bloom, reflections or GI
     this.tier = tier; // 0 low, 1 medium, 2 high
     // six quality levels: render scale, sky size, shadows, GI samples, reflection steps, tree detail range, spray
-    this.q = [[.5, 1.5, 512, 6, 26, 1024, 0, 10, 45, .35], [.62, 1.5, 512, 6, 30, 1024, 5, 14, 70, .5], [.72, 2, 1024, 8, 34, 2048, 7, 18, 95, .7], [.88, 2, 1024, 8, 38, 2048, 9, 22, 120, .85], [1, 1.5, 1024, 8, 44, 2048, 12, 28, 150, 1], [1, 2, 2048, 10, 50, 4096, 18, 42, 220, 1]].map(([scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray]) => ({ scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray }))[tier]; if (this.q.sh > g.getParameter(g.MAX_TEXTURE_SIZE)) this.q.sh = 2048;
+    this.q = [[.5, 1.5, 512, 6, 26, 1024, 0, 10, 45, .35], [.62, 1.5, 512, 6, 30, 1024, 5, 14, 70, .5], [.72, 2, 1024, 8, 34, 2048, 7, 18, 95, .7], [.88, 2, 1024, 8, 38, 2048, 9, 22, 120, .85], [1, 1.5, 1024, 8, 44, 2048, 12, 28, 150, 1], [1, 2, 2048, 10, 50, 4096, 18, 42, 220, 1]].map(([scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray]) => ({ scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray }))[tier]; if (safe > 1) this.q.gi = 0; if (this.q.sh > g.getParameter(g.MAX_TEXTURE_SIZE)) this.q.sh = 2048;
     this.vao0 = g.createVertexArray(); this.scale = 1; this.prog = {}; this.tex = {}; this.prev = null; this.time = 0;
     this.ubo = g.createBuffer(); this.ud = new Float32Array(144); g.bindBuffer(g.UNIFORM_BUFFER, this.ubo); g.bufferData(g.UNIFORM_BUFFER, this.ud.byteLength, g.DYNAMIC_DRAW); g.bindBufferBase(g.UNIFORM_BUFFER, 0, this.ubo);
     // particles
@@ -35,6 +36,7 @@ class Gfx {
     this.dirty0 = 1e9; this.dirty1 = -1;
   }
   compile(name, vs, fs, def = '') {
+    const safe = s => s.replace(/\b(pow|sqrt|normalize|smoothstep)\(/g, (_, k) => ({ pow: 'Pow', sqrt: 'Sqrt', normalize: 'Norm', smoothstep: 'Step' })[k] + '('), cut = GL_HEAD.length; if (vs.startsWith(GL_HEAD)) vs = GL_HEAD + safe(vs.slice(cut)); fs = safe(fs);
     const g = this.g, mk = (t, s) => { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); return o; };
     const p = g.createProgram(), v = mk(g.VERTEX_SHADER, vs), f = mk(g.FRAGMENT_SHADER, GL_HEAD + def + fs); g.attachShader(p, v); g.attachShader(p, f); g.linkProgram(p); this.prog[name] = { p, v, f, name, u: null };
   }
@@ -68,6 +70,8 @@ class Gfx {
   to(f) { const g = this.g; g.bindFramebuffer(g.FRAMEBUFFER, f ? f.f : null); g.viewport(0, 0, f ? f.w : this.cv.width, f ? f.h : this.cv.height); }
   full() { const g = this.g; g.bindVertexArray(this.vao0); g.drawArrays(g.TRIANGLES, 0, 3); }
   mips(t) { const g = this.g; g.activeTexture(g.TEXTURE15); g.bindTexture(g.TEXTURE_2D, t.t); g.generateMipmap(g.TEXTURE_2D); }
+  // How much of the canvas is blown-out white or empty: call right after frame()
+  look() { const c = this.eye || (this.eye = document.createElement('canvas')); c.width = 32; c.height = 18; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, 32, 18); x.drawImage(this.cv, 0, 0, 32, 18); const d = x.getImageData(0, 0, 32, 18).data; let w = 0, b = 0; for (let i = 0; i < d.length; i += 4) { const m = Math.min(d[i], d[i + 1], d[i + 2]), M = Math.max(d[i], d[i + 1], d[i + 2]); if (m > 250) w++; if (M < 3) b++; } return this.g.isContextLost() ? 'lost' : w > 420 ? 'white' : b > 570 ? 'black' : ''; }
   mesh(m) {
     const g = this.g, d = m.data(), a = g.createVertexArray(); g.bindVertexArray(a); const vb = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, vb); g.bufferData(g.ARRAY_BUFFER, d.v, g.STATIC_DRAW); let o = 0;
     [3, 3, 2, 1, 3].forEach((n, i) => { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, g.FLOAT, false, 48, o); o += n * 4; }); const ib = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, ib); g.bufferData(g.ELEMENT_ARRAY_BUFFER, d.i, g.STATIC_DRAW);
@@ -84,7 +88,7 @@ class Gfx {
     this.compile('tree', H + SH.treeV, SH.tree); this.compile('bb', H + SH.bbV, SH.bb); this.compile('imp', H + SH.impV, SH.imp); this.compile('crowd', H + SH.crowdV, SH.crowd);
     this.compile('studio', Q, SH.studio); this.compile('floor', H + SH.ribV, SH.floor);
     this.compile('dep', H + SH.depV, SH.dep); this.compile('depT', H + SH.depTV, SH.depT);
-    this.compile('gi', Q, SH.gi, `#define GISAMP ${q.gi || 1}\n`); this.compile('blur', Q, SH.blur); this.compile('comp', Q, SH.comp, `#define SSR 1\n#define SSRN ${q.ssr}\n`);
+    this.compile('gi', Q, SH.gi, `#define GISAMP ${q.gi || 1}\n`); this.compile('blur', Q, SH.blur); this.compile('comp', Q, SH.comp, `#define SSR ${this.safe > 1 ? 0 : 1}\n#define SSRN ${q.ssr}\n`);
     this.compile('part', H + SH.partV, SH.part); this.compile('rain', H + SH.rainV, SH.rain); this.compile('down', Q, SH.down); this.compile('up', Q, SH.up); this.compile('final', Q, SH.final); this.compile('fxaa', Q, SH.fxaa);
     yield 'Dokular hazırlanıyor';
     g.disable(g.DEPTH_TEST);
@@ -119,7 +123,7 @@ class Gfx {
     const T = this.rt = [], F = this.rf = [], tx = t => (T.push(t), t), fb = (...a) => { const f = this.fbo(...a); F.push(f); return f; }, w2 = W >> 1, h2 = H >> 1;
     this.tC = tx(this.hdrTex(W, H, { mips: 1 })); this.tN = tx(this.texture(W, H, g.RGB10_A2, g.RGBA, 0, { near: 1 })); this.tD = tx(this.texture(W, H, g.DEPTH_COMPONENT24, 0, 0, { near: 1 })); this.fMain = fb([this.tC, this.tN], this.tD);
     this.gi = [0, 1].map(() => { const t = tx(this.hdrTex(w2, h2)); return fb([t]); }); this.lit = fb([tx(this.hdrTex(W, H))]); this.fxb = fb([tx(this.hdrTex(w2, h2))]);
-    this.bl = []; for (let i = 1; i < 7 && (H >> i) > 6; i++) this.bl.push(fb([tx(this.hdrTex(W >> i, H >> i))])); this.ldr = fb([tx(this.texture(W, H, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE))]);
+    this.bl = []; for (let i = 1; i < 7 && (H >> i) > 6; i++) this.bl.push(fb([tx(this.hdrTex(W >> i, H >> i))])); this.ldr = fb([tx(this.texture(W, H, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE))]); this.aa = fb([tx(this.texture(W, H, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE))]);
   }
 
   // Sky: march clouds a tile at a time into a back buffer, then cross-fade to it
@@ -207,8 +211,10 @@ class Gfx {
     // bloom: progressive downsample, then tent-filter back up
     let src = this.lit.c[0]; const B = this.bl; this.use('down'); B.forEach((b, i) => { this.to(b); const q = this.prog.down.u; this.bind('t', src); g.uniform3f(q.px, .5 / src.w * 1.5, .5 / src.h * 1.5, i ? 0 : mix(.9, .35, env.storm) / env.exp); this.full(); src = b.c[0]; });
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); u = this.use('up'); for (let i = B.length - 1; i > 0; i--) { this.to(B[i - 1]); this.bind('t', B[i].c[0]); g.uniform3f(u.px, 1 / B[i].w, 1 / B[i].h, .85); this.full(); } g.disable(g.BLEND);
-    X.tC = this.lit.c[0]; X.tB = B[0].c[0]; X.tF = this.fxb.c[0]; this.to(this.ldr); u = this.use('final'); g.uniform4f(u.fx, env.exp, scene.blur, env.rain * scene.lens, mix(.05, .115, env.wet)); this.full();
-    this.to(null); u = this.use('fxaa'); this.bind('t', this.ldr.c[0]); g.uniform2f(u.px, 1 / this.W, 1 / this.H); this.full(); X.tC = this.tC;
+    X.tC = this.lit.c[0]; X.tB = B[0].c[0]; X.tF = this.fxb.c[0]; this.to(this.ldr); u = this.use('final'); g.uniform4f(u.fx, env.exp, scene.blur, env.rain * scene.lens, this.safe > 1 ? 0 : mix(.05, .115, env.wet)); this.full();
+    // smooth edges at render size first, then stretch to the canvas: doing both at once speckles low settings
+    const up = this.W !== this.cv.width || this.H !== this.cv.height; this.to(up ? this.aa : null); u = this.use('fxaa'); this.bind('t', this.ldr.c[0]); g.uniform2f(u.px, 1 / this.W, 1 / this.H); this.full();
+    if (up) { this.to(null); u = this.use('up'); this.bind('t', this.aa.c[0]); g.uniform3f(u.px, .22 / this.W, .22 / this.H, 1); this.full(); } X.tC = this.tC;
   }
 }
 
