@@ -27,7 +27,7 @@ class Gfx {
     this.safe = safe; if (safe > 0) this.hdr = false; // 1: 8-bit targets, 2: also no bloom, reflections or GI
     this.tier = tier; // 0 low, 1 medium, 2 high
     // six quality levels: render scale, sky size, shadows, GI samples, reflection steps, tree detail range, spray
-    this.q = [[.5, 1.5, 512, 6, 26, 1024, 0, 10, 45, .35], [.62, 1.5, 512, 6, 30, 1024, 5, 14, 70, .5], [.72, 2, 1024, 8, 34, 2048, 7, 18, 95, .7], [.88, 2, 1024, 8, 38, 2048, 9, 22, 120, .85], [1, 1.5, 1024, 8, 44, 2048, 12, 28, 150, 1], [1, 2, 2048, 10, 50, 4096, 18, 42, 220, 1]].map(([scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray]) => ({ scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray }))[tier]; if (safe > 1) this.q.gi = 0; if (this.q.sh > g.getParameter(g.MAX_TEXTURE_SIZE)) this.q.sh = 2048;
+    this.q = [[.58, 1.5, 512, 6, 26, 1024, 0, 10, 45, .35], [.72, 1.5, 512, 6, 30, 1024, 5, 14, 70, .5], [.8, 2, 1024, 8, 34, 2048, 7, 18, 95, .7], [.92, 2, 1024, 8, 38, 2048, 9, 22, 120, .85], [1, 1.5, 1024, 8, 44, 2048, 12, 28, 150, 1], [1, 2, 2048, 10, 50, 4096, 18, 42, 220, 1]].map(([scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray]) => ({ scale, dpr, dome, tiles, steps, sh, gi, ssr, near, spray }))[tier]; if (safe > 1) this.q.gi = 0; if (this.q.sh > g.getParameter(g.MAX_TEXTURE_SIZE)) this.q.sh = 2048;
     this.vao0 = g.createVertexArray(); this.scale = 1; this.prog = {}; this.tex = {}; this.prev = null; this.time = 0;
     this.ubo = g.createBuffer(); this.ud = new Float32Array(144); g.bindBuffer(g.UNIFORM_BUFFER, this.ubo); g.bufferData(g.UNIFORM_BUFFER, this.ud.byteLength, g.DYNAMIC_DRAW); g.bindBufferBase(g.UNIFORM_BUFFER, 0, this.ubo);
     // particles
@@ -70,6 +70,21 @@ class Gfx {
   to(f) { const g = this.g; g.bindFramebuffer(g.FRAMEBUFFER, f ? f.f : null); g.viewport(0, 0, f ? f.w : this.cv.width, f ? f.h : this.cv.height); }
   full() { const g = this.g; g.bindVertexArray(this.vao0); g.drawArrays(g.TRIANGLES, 0, 3); }
   mips(t) { const g = this.g; g.activeTexture(g.TEXTURE15); g.bindTexture(g.TEXTURE_2D, t.t); g.generateMipmap(g.TEXTURE_2D); }
+  focusTarget() {
+    const g = this.g, w = this.cv.width, h = this.cv.height; if (this.fo && this.fo.w === w && this.fo.h === h) return this.fo.ok;
+    if (this.fo) { g.deleteFramebuffer(this.fo.ms); g.deleteFramebuffer(this.fo.f); g.deleteRenderbuffer(this.fo.c); g.deleteRenderbuffer(this.fo.d); g.deleteTexture(this.fo.t.t); }
+    const F = this.hdr ? g.RGBA16F : g.RGBA8, n = Math.min(4, (g.getInternalformatParameter(g.RENDERBUFFER, F, g.SAMPLES) || [0])[0] | 0), rb = f => { const r = g.createRenderbuffer(); g.bindRenderbuffer(g.RENDERBUFFER, r); g.renderbufferStorageMultisample(g.RENDERBUFFER, n, f, w, h); return r; };
+    const o = this.fo = { w, h, c: rb(F), d: rb(g.DEPTH_COMPONENT24), t: this.hdrTex(w, h) }; const R = this.fbo([o.t]); o.f = R.f; o.ms = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, o.ms); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.RENDERBUFFER, o.c); g.framebufferRenderbuffer(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.RENDERBUFFER, o.d); g.drawBuffers([g.COLOR_ATTACHMENT0]); o.ok = g.checkFramebufferStatus(g.FRAMEBUFFER) === g.FRAMEBUFFER_COMPLETE; return o.ok;
+  }
+  // Only the rectangle the car covers is touched, so this costs a fraction of a full-resolution frame
+  focusCar(scene, VP) {
+    const g = this.g, o = this.fo, c = scene.cars[0], m = c.m; let x0 = 1, y0 = 1, x1 = -1, y1 = -1, near = 0;
+    if (c.off) near = 1; else for (const x of [-1.25, 1.25]) for (const y of [-.1, 1.25]) for (const z of [-2.7, 3.1]) { const p = [0, 1, 2].map(k => m[12 + k] + m[k] * x + m[4 + k] * y + m[8 + k] * z), q = k => VP[k] * p[0] + VP[4 + k] * p[1] + VP[8 + k] * p[2] + VP[12 + k], w = q(3); if (w < .15) { near = 1; break; } x0 = Math.min(x0, q(0) / w); x1 = Math.max(x1, q(0) / w); y0 = Math.min(y0, q(1) / w); y1 = Math.max(y1, q(1) / w); }
+    if (near) x0 = y0 = -1, x1 = y1 = 1; const X = Math.max(0, (x0 * .5 + .5) * o.w - 4 | 0), Y = Math.max(0, (y0 * .5 + .5) * o.h - 4 | 0), W = Math.min(o.w, (x1 * .5 + .5) * o.w + 5 | 0) - X, H = Math.min(o.h, (y1 * .5 + .5) * o.h + 5 | 0) - Y; if (W < 2 || H < 2) return;
+    g.bindFramebuffer(g.FRAMEBUFFER, o.ms); g.viewport(0, 0, o.w, o.h); g.enable(g.SCISSOR_TEST); g.scissor(X, Y, W, H); g.clearColor(0, 0, 0, 0); g.enable(g.DEPTH_TEST); g.depthMask(true); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); const u = this.use('object'); this.drawCars([c], u, 0, scene.cam); g.disable(g.DEPTH_TEST);
+    g.bindFramebuffer(g.READ_FRAMEBUFFER, o.ms); g.bindFramebuffer(g.DRAW_FRAMEBUFFER, o.f); g.blitFramebuffer(X, Y, X + W, Y + H, X, Y, X + W, Y + H, g.COLOR_BUFFER_BIT, g.NEAREST);
+    this.to(null); const e = this.env0, v = this.use('focus'), d = -((m[12] - scene.cam.e[0]) * -scene.cam.d[0] + (m[13] - scene.cam.e[1]) * -scene.cam.d[1] + (m[14] - scene.cam.e[2]) * -scene.cam.d[2]); this.bind('tH', o.t); g.uniform4f(v.fx, e.exp, 0, 0, this.safe > 1 ? 0 : mix(.05, .115, e.wet)); g.uniform1f(v.far, c.off ? 0 : Math.max(0, d - 4)); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); this.full(); g.disable(g.BLEND); g.disable(g.SCISSOR_TEST);
+  }
   // How much of the canvas is blown-out white or empty: call right after frame()
   look() { const c = this.eye || (this.eye = document.createElement('canvas')); c.width = 32; c.height = 18; const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#000'; x.fillRect(0, 0, 32, 18); x.drawImage(this.cv, 0, 0, 32, 18); const d = x.getImageData(0, 0, 32, 18).data; let w = 0, b = 0; for (let i = 0; i < d.length; i += 4) { const m = Math.min(d[i], d[i + 1], d[i + 2]), M = Math.max(d[i], d[i + 1], d[i + 2]); if (m > 250) w++; if (M < 3) b++; } return this.g.isContextLost() ? 'lost' : w > 420 ? 'white' : b > 570 ? 'black' : ''; }
   mesh(m) {
@@ -89,7 +104,7 @@ class Gfx {
     this.compile('studio', Q, SH.studio); this.compile('floor', H + SH.ribV, SH.floor);
     this.compile('dep', H + SH.depV, SH.dep); this.compile('depT', H + SH.depTV, SH.depT);
     this.compile('gi', Q, SH.gi, `#define GISAMP ${q.gi || 1}\n`); this.compile('blur', Q, SH.blur); this.compile('comp', Q, SH.comp, `#define SSR ${this.safe > 1 ? 0 : 1}\n#define SSRN ${q.ssr}\n`);
-    this.compile('part', H + SH.partV, SH.part); this.compile('rain', H + SH.rainV, SH.rain); this.compile('down', Q, SH.down); this.compile('up', Q, SH.up); this.compile('final', Q, SH.final); this.compile('fxaa', Q, SH.fxaa);
+    this.compile('part', H + SH.partV, SH.part); this.compile('rain', H + SH.rainV, SH.rain); this.compile('down', Q, SH.down); this.compile('up', Q, SH.up); this.compile('final', Q, SH.final); this.compile('fxaa', Q, SH.fxaa); this.compile('sharp', Q, SH.sharp); this.compile('focus', Q, SH.focus);
     yield 'Dokular hazırlanıyor';
     g.disable(g.DEPTH_TEST);
     const bake = (n, s, key) => { const t = this.texture(s, s, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, { mips: 1, rep: 1, aniso: 8 }), f = this.fbo([t]); this.to(f); this.use(n); this.full(); this.mips(t); g.deleteFramebuffer(f.f); this.tex[key] = t; };
@@ -118,7 +133,7 @@ class Gfx {
     yield 'Gökyüzü hesaplanıyor';
   }
   resize(w, h) {
-    const g = this.g, W = Math.max(64, w * this.scale | 0), H = Math.max(64, h * this.scale | 0); this.cv.width = w; this.cv.height = h; if (this.W === W && this.H === H) return; this.W = W; this.H = H; this.prev = null;
+    const g = this.g, W = Math.max(64, w * this.scale | 0), H = Math.max(64, h * this.scale | 0); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } if (this.W === W && this.H === H) return; this.W = W; this.H = H; this.prev = null;
     if (this.rt) { for (const t of this.rt) g.deleteTexture(t.t); for (const f of this.rf) g.deleteFramebuffer(f.f); }
     const T = this.rt = [], F = this.rf = [], tx = t => (T.push(t), t), fb = (...a) => { const f = this.fbo(...a); F.push(f); return f; }, w2 = W >> 1, h2 = H >> 1;
     this.tC = tx(this.hdrTex(W, H, { mips: 1 })); this.tN = tx(this.texture(W, H, g.RGB10_A2, g.RGBA, 0, { near: 1 })); this.tD = tx(this.texture(W, H, g.DEPTH_COMPONENT24, 0, 0, { near: 1 })); this.fMain = fb([this.tC, this.tN], this.tD);
@@ -167,12 +182,12 @@ class Gfx {
   }
 
   frame(scene, dt) {
-    const g = this.g, { cam, env, cars } = scene, ID = Gfx.I || (Gfx.I = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])); this.time = scene.time; this.fc = (this.fc || 0) + 1;
+    const g = this.g, { cam, env, cars } = scene, ID = Gfx.I || (Gfx.I = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])); this.time = scene.time; this.env0 = env; this.fc = (this.fc || 0) + 1;
     const ST = scene.studio; if (ST) { this.tex.domeA = this.tex.domeB = this.studio; } else if (this.dA !== undefined) { this.tex.domeA = this.dome[this.dA].t; this.tex.domeB = this.dome[this.db].t; } if (!scene.freezeSky && !ST) this.stepDome(env); this.fade = Math.min(1, (this.fade ?? 1) + dt * 1.2);
     const A = this.W / this.H, V = M4.look(cam.e, [-cam.d[0], -cam.d[1], -cam.d[2]], cam.up || [0, 1, 0]), VP = M4.mul(M4.persp(cam.fov, A, cam.near, cam.far + 2600), V), iVP = M4.inv(VP);
     this.fr = [0, 1, 2, 3].map(k => { const s = k & 1 ? -1 : 1, r = k >> 1, p = [0, 1, 2, 3].map(j => VP[j * 4 + 3] + s * VP[j * 4 + r]), l = Math.hypot(p[0], p[1], p[2]); return p.map(x => x / l); });
     const f0 = scene.focus, k0 = cam.spot ? 0 : 1, fw = [cam.d[0] * k0, 0, cam.d[2] * k0], sd = env.sun; this.sm[0].m = this.shadowMat(0, [f0[0] + fw[0] * 5, f0[1], f0[2] + fw[2] * 5], 13, sd);
-    this.shUpd = !this.sm[1].m || this.fc % 4 === 0 || scene.still; if (this.shUpd) { this.sm[1].c = cam.spot ? f0 : [cam.e[0] + fw[0] * 110, f0[1], cam.e[2] + fw[2] * 110]; this.sm[1].m = this.shadowMat(1, this.sm[1].c, 170, sd); }
+    this.shUpd = !this.sm[1].m || this.fc % (this.eco > 1 ? 8 : 4) === 0 || scene.still; if (this.shUpd) { this.sm[1].c = cam.spot ? f0 : [cam.e[0] + fw[0] * 110, f0[1], cam.e[2] + fw[2] * 110]; this.sm[1].m = this.shadowMat(1, this.sm[1].c, 170, sd); }
     const U = this.ud, si = env.sunC; U.set(VP, 0); U.set(iVP, 16); U.set(this.prev || VP, 32); U.set(this.sm[0].m, 48); U.set(this.sm[1].m, 64);
     U.set([...cam.e, this.time % 4000, ...sd, env.wet, ...si, env.rain, this.fade, ST ? 9 : this.domeLod, this.W, this.H, cam.near, cam.far + 2600, env.cloudSh, Math.min(10, cars.length), ...env.amb, cam.zoom || 1], 80); cars.slice(0, 10).forEach((c, i) => U.set([c.m[12], c.m[14], c.m[8], c.m[10]], 104 + i * 4));
     this.prev = VP; g.bindBuffer(g.UNIFORM_BUFFER, this.ubo); g.bufferSubData(g.UNIFORM_BUFFER, 0, U);
@@ -199,7 +214,7 @@ class Gfx {
     g.depthFunc(g.LEQUAL); g.depthMask(false); u = this.use('sky'); g.uniform1f(u.sunVis, env.sunVis); this.full(); g.depthMask(true); g.depthFunc(g.LESS); g.disable(g.DEPTH_TEST); }
     // screen space
     this.mips(this.tC); const X = this.tex; X.tC = this.tC; X.tN = this.tN; X.tD = this.tD;
-    if (!this.q.gi) { if (!this.noGI) { this.noGI = this.texture(1, 1, g.RGBA8, 0, 0); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); } X.tG = this.noGI; } else {
+    if (!this.q.gi || this.eco > 0) { if (!this.noGI) { this.noGI = this.texture(1, 1, g.RGBA8, 0, 0); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255])); } X.tG = this.noGI; } else {
     this.to(this.gi[0]); this.use('gi'); this.full(); X.tG = this.gi[0].c[0]; this.to(this.gi[1]); u = this.use('blur'); g.uniform2f(u.dir, 1 / this.gi[0].w, 0); this.full(); X.tG = this.gi[1].c[0]; this.to(this.gi[0]); u = this.use('blur'); g.uniform2f(u.dir, 0, 1 / this.gi[0].h); this.full(); X.tG = this.gi[0].c[0]; }
     this.to(this.lit); this.use('comp'); this.full();
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
@@ -214,7 +229,8 @@ class Gfx {
     X.tC = this.lit.c[0]; X.tB = B[0].c[0]; X.tF = this.fxb.c[0]; this.to(this.ldr); u = this.use('final'); g.uniform4f(u.fx, env.exp, scene.blur, env.rain * scene.lens, this.safe > 1 ? 0 : mix(.05, .115, env.wet)); this.full();
     // smooth edges at render size first, then stretch to the canvas: doing both at once speckles low settings
     const up = this.W !== this.cv.width || this.H !== this.cv.height; this.to(up ? this.aa : null); u = this.use('fxaa'); this.bind('t', this.ldr.c[0]); g.uniform2f(u.px, 1 / this.W, 1 / this.H); this.full();
-    if (up) { this.to(null); u = this.use('up'); this.bind('t', this.aa.c[0]); g.uniform3f(u.px, .22 / this.W, .22 / this.H, 1); this.full(); } X.tC = this.tC;
+    if (up) { this.to(null); u = this.use('sharp'); this.bind('t', this.aa.c[0]); g.uniform4f(u.px, 1 / this.W, 1 / this.H, this.W, this.H); this.full(); }
+    if (scene.focusCar && this.focusTarget()) this.focusCar(scene, VP); X.tC = this.tC;
   }
 }
 

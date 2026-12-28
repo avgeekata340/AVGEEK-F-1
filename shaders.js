@@ -228,8 +228,9 @@ SH.rain = `in float a; in vec2 q; uniform sampler2D tD,domeA; out vec4 o; void m
 // ---------- bloom and output ----------
 SH.down = `in vec2 uv; uniform sampler2D t; uniform vec3 px; out vec4 o; void main(){ vec3 s=vec3(0); float w=0.; for(int i=0;i<4;i++){ vec2 d=(vec2(i&1,i>>1)*2.-1.)*px.xy; vec3 c=clean(texture(t,uv+d).rgb,40.); float k=1.; if(px.z>0.){ float l=max(c.r,max(c.g,c.b)); c*=max(l-px.z,0.)/max(l,1e-3); k=1./(1.+l*.25); } s+=c*k; w+=k; } o=vec4(s/w,1); }`;
 SH.up = `in vec2 uv; uniform sampler2D t; uniform vec3 px; out vec4 o; void main(){ vec3 s=vec3(0); for(int y=-1;y<2;y++)for(int x=-1;x<2;x++) s+=texture(t,uv+vec2(x,y)*px.xy).rgb*float((2-abs(x))*(2-abs(y))); o=vec4(s/16.*px.z,1); }`;
+const GL_ACES = `vec3 aces(vec3 v){ v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v; vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.); }`;
 SH.final = `in vec2 uv; uniform sampler2D tC,tB,tF,tD,tN; uniform vec4 fx; out vec4 o; // fx: exposure, motion blur, lens drops, bloom
-vec3 aces(vec3 v){ v=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v; vec3 a=v*(v+.0245786)-.000090537,b=v*(.983729*v+.4329510)+.238081; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*(a/b),0.,1.); }
+` + GL_ACES + `
 void main(){ vec2 u=uv; float asp=misc.z/misc.w;
  if(fx.z>.01){ for(int k=0;k<2;k++){ float sc=k==0?9.:17.; vec2 g=uv*vec2(asp,1.)*sc+float(k)*3.7; g.y+=cam.w*(k==0?.10:.0); vec2 i=floor(g),f=fract(g)-.5; vec2 h=h22(i); float t=fract(cam.w*.13+h.y),r=.05+.13*h.x*h.x; vec2 d=f-(h-.5)*.6; float e=smoothstep(r,r*.3,length(d))*step(.72,h.y)*(1.-t); u-=d*e*.35*fx.z; } }
  vec3 c=clean(texture(tC,u).rgb,60.); float z=texture(tD,u).r,fl=texture(tN,u).a;
@@ -241,3 +242,13 @@ SH.fxaa = `in vec2 uv; uniform sampler2D t; uniform vec2 px; out vec4 o; void ma
 SH.studio = `in vec2 uv; out vec4 o; float bx(vec2 p,vec2 c,vec2 h,float s){ vec2 d=abs(p-c)-h; return 1.-smoothstep(-s,s,max(d.x,d.y)); }
 void main(){ vec2 p=(uv-.5)/.485; float r=min(dot(p,p),1.); vec3 d=normalize(vec3(2.*p.x,1.-r,2.*p.y)); vec2 q=d.xz/(d.y+.35); vec3 c=mix(vec3(.004,.0045,.005),vec3(.26,.29,.33),smoothstep(.03,.75,d.y)); c+=vec3(3.4,3.5,3.7)*bx(q,vec2(-.62,.1),vec2(.13,1.15),.05); c+=vec3(3.0,2.95,2.85)*bx(q,vec2(.62,.1),vec2(.13,1.15),.05); c+=vec3(1.7)*bx(q,vec2(0.,1.5),vec2(.9,.10),.05); c+=vec3(1.2,1.3,1.5)*bx(q,vec2(0.,-1.6),vec2(1.1,.16),.08); o=vec4(c,1.); }`;
 SH.floor = `in vec3 P,N; in vec2 U; in vec4 K;` + GL_LIT + `void main(){ float r=length(P.xz-cars[0].xy); vec2 q=P.xz-cars[0].xy; vec3 c=mix(vec3(.030,.034,.040),vec3(.50,.545,.60),exp(-r*r*.030)); c+=vec3(.16,.18,.21)*exp(-dot(q-vec2(3.5,1.),q-vec2(3.5,1.))*.05); float ao=carAO(P),sh=shadow(P,vec3(0,1,0)); c*=mix(.42,1.,ao)*mix(.55,1.,sh); c=mix(vec3(.004,.0045,.005),c,smoothstep(26.,9.,r)); emit(c,vec3(0,1,0),.16,1./3.); }`;
+
+// ---------- sharpness ----------
+// Stretch to the screen with a Catmull-Rom filter: much crisper than plain bilinear, clamped so it cannot ring
+SH.sharp = `in vec2 uv; uniform sampler2D t; uniform vec4 px; out vec4 o; void main(){ vec2 p=uv*px.zw,c=floor(p-.5)+.5,f=p-c; vec2 w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w12=w1+w2; vec2 a=(c-1.)*px.xy,b=(c+w2/w12)*px.xy,d=(c+2.)*px.xy;
+ vec3 s=texture(t,vec2(b.x,a.y)).rgb*w12.x*w0.y+texture(t,vec2(a.x,b.y)).rgb*w0.x*w12.y+texture(t,b).rgb*w12.x*w12.y+texture(t,vec2(d.x,b.y)).rgb*w3.x*w12.y+texture(t,vec2(b.x,d.y)).rgb*w12.x*w3.y; s/=w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y;
+ vec3 q=texture(t,(c)*px.xy).rgb,r=texture(t,(c+vec2(1,0))*px.xy).rgb,u=texture(t,(c+vec2(0,1))*px.xy).rgb,v=texture(t,(c+1.)*px.xy).rgb; vec3 lo=min(min(q,r),min(u,v)),hi=max(max(q,r),max(u,v)); vec3 e=(hi-lo)*.12+.004; o=vec4(clamp(s+(s-(q+r+u+v)*.25)*.35,lo-e,hi+e),1.); }`;
+// The player's car, drawn again at full screen resolution with 4x edge smoothing, laid over the picture
+SH.focus = `in vec2 uv; uniform sampler2D tH,tG,tB,tF,tD; uniform vec4 fx; uniform float far; out vec4 o; ` + GL_ACES + `
+float lin(float z){ float n=misc2.x,f=misc2.y; return 2.*n*f/(f+n-(z*2.-1.)*(f-n)); }
+void main(){ vec4 h=texture(tH,uv); if(h.a<.004) discard; if(lin(texture(tD,uv).r)<far) discard; vec3 c=clean(h.rgb/h.a,60.); if(h.a<.995) c=min(c,vec3(.9)); c*=mix(1.,texture(tG,uv).a,.6); vec4 f=texture(tF,uv); c=c*(1.-f.a)+f.rgb; c=mix(c,clean(texture(tB,uv).rgb,200.),fx.w); vec2 k=uv-.5; c*=1.-dot(k,k)*.55; c=aces(c*fx.x); c=mix(vec3(dot(c,vec3(.25,.65,.1))),c,1.10); c=pow(c,vec3(1./2.2)); o=vec4(c*h.a,h.a); }`;
